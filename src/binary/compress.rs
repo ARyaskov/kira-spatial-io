@@ -4,16 +4,14 @@ use crate::error::SpatialIoError;
 
 #[cfg(feature = "compression")]
 pub fn zstd_compress(input: &[u8], level: i32) -> Result<Vec<u8>, SpatialIoError> {
-    zstd::encode_all(input, level).map_err(|e| {
-        SpatialIoError::UnsupportedFormat(format!("zstd encode error: {e}"))
-    })
+    zstd::encode_all(input, level)
+        .map_err(|e| SpatialIoError::UnsupportedFormat(format!("zstd encode error: {e}")))
 }
 
 #[cfg(feature = "compression")]
 pub fn zstd_decompress(input: &[u8]) -> Result<Vec<u8>, SpatialIoError> {
-    zstd::decode_all(input).map_err(|e| {
-        SpatialIoError::UnsupportedFormat(format!("zstd decode error: {e}"))
-    })
+    zstd::decode_all(input)
+        .map_err(|e| SpatialIoError::UnsupportedFormat(format!("zstd decode error: {e}")))
 }
 
 #[cfg(not(feature = "compression"))]

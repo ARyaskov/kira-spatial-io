@@ -147,8 +147,7 @@ fn reader_rejects_section_alignment_and_hash_mismatch() {
     //   0..2   id, 2..4   flags, 4..12  offset, 12..20 length, 20..24 crc32
     let mut bytes = fs::read(&out).expect("read bytes");
     let entry0_offset_field = HEADER_SIZE as usize + 4;
-    bytes[entry0_offset_field..entry0_offset_field + 8]
-        .copy_from_slice(&65_u64.to_le_bytes());
+    bytes[entry0_offset_field..entry0_offset_field + 8].copy_from_slice(&65_u64.to_le_bytes());
     let bad_align = root.join("bad_align.kira-spatial.bin");
     fs::write(&bad_align, &bytes).expect("write bad align");
     let err = Dataset::from_kira_bin(&bad_align).expect_err("must fail alignment");

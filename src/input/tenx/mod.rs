@@ -3,8 +3,8 @@ use std::path::Path;
 use serde_json::json;
 
 use crate::api::dataset::Dataset;
-use crate::config::LoadConfig;
 use crate::binary::hash::compute_dataset_hash;
+use crate::config::LoadConfig;
 use crate::determinism::{
     json::{canonicalize_json, write_canonical_json},
     sort::sort_bins,

@@ -93,18 +93,19 @@ pub fn write_kira_bin_with_compression<P: AsRef<Path>>(
     let file = File::create(path).map_err(|e| SpatialIoError::io_at(path, e))?;
     let mut writer = BufWriter::new(file);
 
-    write_header(
-        &mut writer,
-        &Header::new(section_count, dataset_hash),
-    )?;
+    write_header(&mut writer, &Header::new(section_count, dataset_hash))?;
     let placeholder_table = vec![SectionEntry::new(0, 0, 0, 0, 0); prepared.len()];
     write_section_table(&mut writer, &placeholder_table).io_path(path)?;
 
     let mut entries: Vec<SectionEntry> = Vec::with_capacity(prepared.len());
     for (id, flags, payload) in &prepared {
         pad_to_64(&mut writer).io_path(path)?;
-        let offset = writer.stream_position().map_err(|e| SpatialIoError::io_at(path, e))?;
-        writer.write_all(payload).map_err(|e| SpatialIoError::io_at(path, e))?;
+        let offset = writer
+            .stream_position()
+            .map_err(|e| SpatialIoError::io_at(path, e))?;
+        writer
+            .write_all(payload)
+            .map_err(|e| SpatialIoError::io_at(path, e))?;
         let crc = compute_crc32c(payload);
         entries.push(SectionEntry::new(
             *id,
@@ -119,10 +120,7 @@ pub fn write_kira_bin_with_compression<P: AsRef<Path>>(
     writer
         .seek(SeekFrom::Start(0))
         .map_err(|e| SpatialIoError::io_at(path, e))?;
-    write_header(
-        &mut writer,
-        &Header::new(section_count, dataset_hash),
-    )?;
+    write_header(&mut writer, &Header::new(section_count, dataset_hash))?;
     write_section_table(&mut writer, &entries).io_path(path)?;
     writer.flush().map_err(|e| SpatialIoError::io_at(path, e))?;
     writer
@@ -206,9 +204,8 @@ fn write_spatial_domain_section<W: Write>(
         }
     };
 
-    let n_bins_u32 = u32::try_from(n_bins).map_err(|_| {
-        SpatialIoError::DimensionMismatch("n_bins does not fit u32".to_string())
-    })?;
+    let n_bins_u32 = u32::try_from(n_bins)
+        .map_err(|_| SpatialIoError::DimensionMismatch("n_bins does not fit u32".to_string()))?;
     w.write_all(&n_bins_u32.to_le_bytes())?;
     w.write_all(&[coord_system_to_u8(domain.coord_system)])?;
     w.write_all(&[domain.bin_level])?;
@@ -279,9 +276,8 @@ fn write_feature_table_section<W: Write>(
     w: &mut W,
     table: &crate::model::features::FeatureTable,
 ) -> Result<(), SpatialIoError> {
-    let n_genes = u32::try_from(table.rows.len()).map_err(|_| {
-        SpatialIoError::DimensionMismatch("n_genes does not fit u32".to_string())
-    })?;
+    let n_genes = u32::try_from(table.rows.len())
+        .map_err(|_| SpatialIoError::DimensionMismatch("n_genes does not fit u32".to_string()))?;
     w.write_all(&n_genes.to_le_bytes())?;
 
     for (i, row) in table.rows.iter().enumerate() {

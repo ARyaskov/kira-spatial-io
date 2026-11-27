@@ -126,7 +126,10 @@ fn writer_zstd_compression_round_trips() {
     let loaded = Dataset::from_kira_bin(&out).expect("read zstd");
     assert_eq!(loaded.metadata_core().n_bins, ds.metadata_core().n_bins);
     assert_eq!(loaded.metadata_core().nnz, ds.metadata_core().nnz);
-    assert_eq!(loaded.metadata_core().dataset_hash, ds.metadata_core().dataset_hash);
+    assert_eq!(
+        loaded.metadata_core().dataset_hash,
+        ds.metadata_core().dataset_hash
+    );
 
     fs::remove_dir_all(&root).expect("cleanup");
 }

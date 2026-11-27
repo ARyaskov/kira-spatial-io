@@ -81,11 +81,7 @@ fn duplicate_policy_error_rejects_duplicates() {
     fs::create_dir_all(&spatial_dir).expect("spatial dir");
 
     fs::write(matrix_dir.join("barcodes.tsv"), "BC1\n").expect("barcodes");
-    fs::write(
-        matrix_dir.join("features.tsv"),
-        "id1\tA\tGene Expression\n",
-    )
-    .expect("features");
+    fs::write(matrix_dir.join("features.tsv"), "id1\tA\tGene Expression\n").expect("features");
     fs::write(
         matrix_dir.join("matrix.mtx"),
         "%%MatrixMarket matrix coordinate integer general\n1 1 2\n1 1 1\n1 1 1\n",

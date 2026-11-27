@@ -1,5 +1,5 @@
-use std::path::Path;
 use std::io::BufRead;
+use std::path::Path;
 
 use crate::error::{IoPathExt, SpatialIoError};
 use crate::input::util::open_text_maybe_gz;

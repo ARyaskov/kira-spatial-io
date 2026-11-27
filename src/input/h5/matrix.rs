@@ -123,7 +123,7 @@ pub(crate) fn build_csr_from_h5(
         .saturating_sub(final_csr_bytes)
         .saturating_sub(fixed_temp);
     let bytes_per_elem = (size_of::<u32>() + size_of::<f32>()) as u64;
-    let chunk_elems = usize::try_from((free_for_chunk / bytes_per_elem).max(65_536).min(1_048_576))
+    let chunk_elems = usize::try_from((free_for_chunk / bytes_per_elem).clamp(65_536, 1_048_576))
         .unwrap_or(65_536);
 
     for old_bin in 0..n_barcodes {
@@ -137,8 +137,7 @@ pub(crate) fn build_csr_from_h5(
             let chunk_end = (cursor + chunk_elems).min(end);
 
             let idx_chunk = read_u32_like_slice(&indices_ds, cursor, chunk_end, "/matrix/indices")?;
-            let data_chunk =
-                read_f32_like_slice(&data_ds, cursor, chunk_end, "/matrix/data")?;
+            let data_chunk = read_f32_like_slice(&data_ds, cursor, chunk_end, "/matrix/data")?;
             if idx_chunk.len() != data_chunk.len() {
                 return Err(SpatialIoError::DimensionMismatch(
                     "indices/data chunk lengths mismatch".to_string(),

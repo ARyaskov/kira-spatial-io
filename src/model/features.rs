@@ -14,12 +14,7 @@ pub struct FeatureRow {
 
 impl FeatureRow {
     /// Creates a canonical feature row.
-    pub fn new(
-        gene_id: u32,
-        feature_id: String,
-        gene_name: String,
-        feature_type: String,
-    ) -> Self {
+    pub fn new(gene_id: u32, feature_id: String, gene_name: String, feature_type: String) -> Self {
         Self {
             gene_id,
             feature_id,

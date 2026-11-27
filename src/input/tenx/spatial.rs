@@ -107,12 +107,7 @@ pub fn load_spatial_domain(
     )
 }
 
-fn parse_u8(
-    s: &str,
-    field: &str,
-    path: &Path,
-    lineno: usize,
-) -> Result<u8, SpatialIoError> {
+fn parse_u8(s: &str, field: &str, path: &Path, lineno: usize) -> Result<u8, SpatialIoError> {
     s.parse::<u8>().map_err(|_| {
         SpatialIoError::UnsupportedFormat(format!(
             "{}: invalid {field} at line {}: {s}",
@@ -122,12 +117,7 @@ fn parse_u8(
     })
 }
 
-fn parse_u32(
-    s: &str,
-    field: &str,
-    path: &Path,
-    lineno: usize,
-) -> Result<u32, SpatialIoError> {
+fn parse_u32(s: &str, field: &str, path: &Path, lineno: usize) -> Result<u32, SpatialIoError> {
     s.parse::<u32>().map_err(|_| {
         SpatialIoError::UnsupportedFormat(format!(
             "{}: invalid {field} at line {}: {s}",
@@ -137,12 +127,7 @@ fn parse_u32(
     })
 }
 
-fn parse_f32(
-    s: &str,
-    field: &str,
-    path: &Path,
-    lineno: usize,
-) -> Result<f32, SpatialIoError> {
+fn parse_f32(s: &str, field: &str, path: &Path, lineno: usize) -> Result<f32, SpatialIoError> {
     s.parse::<f32>().map_err(|_| {
         SpatialIoError::UnsupportedFormat(format!(
             "{}: invalid {field} at line {}: {s}",

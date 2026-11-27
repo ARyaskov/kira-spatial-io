@@ -6,9 +6,9 @@ use crate::binary::reader::{read_kira_bin, read_kira_bin_with};
 use crate::binary::writer::{write_kira_bin, write_kira_bin_with_compression};
 use crate::config::{CompressionPolicy, LoadConfig};
 use crate::error::SpatialIoError;
-use crate::input::tenx::load_10x_mtx;
 #[cfg(feature = "hdf5")]
 use crate::input::h5::load_h5_dataset;
+use crate::input::tenx::load_10x_mtx;
 #[cfg(feature = "parquet")]
 use crate::model::mapping::BarcodeMappingTable;
 use crate::model::{
@@ -118,10 +118,7 @@ impl Dataset {
 
     #[cfg(feature = "parquet")]
     /// Attaches an optional barcode mapping table to the dataset.
-    pub fn with_barcode_mapping(
-        mut self,
-        barcode_mapping: Option<BarcodeMappingTable>,
-    ) -> Self {
+    pub fn with_barcode_mapping(mut self, barcode_mapping: Option<BarcodeMappingTable>) -> Self {
         self.barcode_mapping = barcode_mapping;
         self
     }

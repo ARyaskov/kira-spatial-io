@@ -42,12 +42,12 @@ pub fn read_kira_bin_with<P: AsRef<Path>>(
 ) -> Result<Dataset, SpatialIoError> {
     let path = p.as_ref();
     let mut file = File::open(path).map_err(|e| SpatialIoError::io_at(path, e))?;
-    let file_meta = file.metadata().map_err(|e| SpatialIoError::io_at(path, e))?;
+    let file_meta = file
+        .metadata()
+        .map_err(|e| SpatialIoError::io_at(path, e))?;
     let file_len = file_meta.len();
 
-    let budget_bytes = (cfg.memory_budget_mb as u64)
-        .checked_mul(1024 * 1024)
-        .unwrap_or(u64::MAX);
+    let budget_bytes = (cfg.memory_budget_mb as u64).saturating_mul(1024 * 1024);
     if file_len > budget_bytes {
         return Err(SpatialIoError::MemoryLimitExceeded(format!(
             "file size {file_len} exceeds memory budget {budget_bytes}"
@@ -60,10 +60,12 @@ pub fn read_kira_bin_with<P: AsRef<Path>>(
         ));
     }
 
-    let cap = usize::try_from(file_len)
-        .map_err(|_| SpatialIoError::UnsupportedFormat("file too large for address space".to_string()))?;
+    let cap = usize::try_from(file_len).map_err(|_| {
+        SpatialIoError::UnsupportedFormat("file too large for address space".to_string())
+    })?;
     let mut bytes_vec = Vec::with_capacity(cap);
-    file.read_to_end(&mut bytes_vec).map_err(|e| SpatialIoError::io_at(path, e))?;
+    file.read_to_end(&mut bytes_vec)
+        .map_err(|e| SpatialIoError::io_at(path, e))?;
     let bytes: &[u8] = &bytes_vec;
 
     if &bytes[0..8] != MAGIC.as_slice() {
@@ -359,7 +361,7 @@ fn decode_spatial_domain(data: &[u8], budget: u64) -> Result<SpatialDomain, Spat
     }
 
     let mut words = Vec::with_capacity(raw_bytes_len / 8);
-    for chunk in raw_bytes.chunks_exact(8) {
+    for chunk in raw_bytes.as_chunks::<8>().0 {
         let mut arr = [0_u8; 8];
         arr.copy_from_slice(chunk);
         words.push(u64::from_le_bytes(arr));
@@ -431,9 +433,7 @@ fn decode_csr(data: &[u8], budget: u64) -> Result<BinsCsr, SpatialIoError> {
 
     let indptr_u32 = flags & CSR_FLAG_INDPTR_U32 != 0;
 
-    let elem_bytes = 4_u64
-        + 4
-        + if indptr_u32 { 4 } else { 8 };
+    let elem_bytes = 4_u64 + 4 + if indptr_u32 { 4 } else { 8 };
     let total = (nnz)
         .checked_mul(elem_bytes)
         .ok_or_else(|| SpatialIoError::UnsupportedFormat("csr nnz size overflow".to_string()))?;
@@ -689,10 +689,7 @@ impl<'a> SliceCursor<'a> {
 
     fn read_bytes(&mut self, len: usize, field: &str) -> Result<&'a [u8], SpatialIoError> {
         let end = self.pos.checked_add(len).ok_or_else(|| {
-            SpatialIoError::UnsupportedFormat(format!(
-                "{}.{} read overflow",
-                self.section, field
-            ))
+            SpatialIoError::UnsupportedFormat(format!("{}.{} read overflow", self.section, field))
         })?;
         let slice = self.data.get(self.pos..end).ok_or_else(|| {
             SpatialIoError::UnsupportedFormat(format!(

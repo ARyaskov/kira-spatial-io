@@ -2,7 +2,7 @@
 name = "kira-spatial-io"
 version = "0.2.1"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.100"
 license = "MIT"
 description = "Deterministic spatial transcriptomics IO primitives for Kira."
 repository = "https://github.com/ARyaskov/kira-spatial-io"
@@ -36,7 +36,6 @@ serde_json = "1.0.150"
 thiserror = "2.0.18"
 rayon = { version = "1.12", optional = true }
 flate2 = "1.1"
-memmap2 = "0.9"
 hdf5 = { package = "hdf5-metno", version = "0.12", optional = true }
 hdf5-sys = { package = "hdf5-metno-sys", version = "0.11", features = ["static", "zlib"], optional = true }
 arrow2 = { version = "0.18", optional = true, default-features = false, features = ["io_parquet", "io_parquet_compression"] }

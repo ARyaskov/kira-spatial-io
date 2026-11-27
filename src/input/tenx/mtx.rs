@@ -77,11 +77,9 @@ pub(crate) fn build_csr_from_mtx_path(
                 )));
             }
 
-            counts[bin_new] = counts[bin_new]
-                .checked_add(1)
-                .ok_or_else(|| {
-                    SpatialIoError::InvalidCsr("row nnz count overflow while building CSR".to_string())
-                })?;
+            counts[bin_new] = counts[bin_new].checked_add(1).ok_or_else(|| {
+                SpatialIoError::InvalidCsr("row nnz count overflow while building CSR".to_string())
+            })?;
             Ok(())
         })?
     };
@@ -330,9 +328,9 @@ where
         }
 
         on_triplet(MtxTriplet { row0, col0, val })?;
-        seen_triplets = seen_triplets.checked_add(1).ok_or_else(|| {
-            SpatialIoError::InvalidCsr("nnz counter overflow".to_string())
-        })?;
+        seen_triplets = seen_triplets
+            .checked_add(1)
+            .ok_or_else(|| SpatialIoError::InvalidCsr("nnz counter overflow".to_string()))?;
     }
 
     if seen_triplets != header.nnz {
