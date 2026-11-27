@@ -63,6 +63,53 @@ fn open_10x_hd_missing_requested_level_errors() {
     fs::remove_dir_all(&root).expect("cleanup");
 }
 
+#[test]
+fn custom_hd_levels_select_and_roundtrip_the_physical_size() {
+    use kira_spatial_io::{hd_bin_level, hd_bin_size_um};
+    let root = temp_dir_path("hd_custom_level");
+    write_bin_dataset(&root, 10).unwrap();
+    let folder = root.join("binned_outputs/square_010um");
+    fs::rename(root.join("binned_outputs/bin_10um"), &folder).unwrap();
+    let level = hd_bin_level(10).unwrap();
+
+    for size in [2, 8].into_iter().chain((10..=100).step_by(2)) {
+        assert_eq!(hd_bin_size_um(hd_bin_level(size).unwrap()), Some(size));
+    }
+    assert_eq!(hd_bin_level(11), None);
+    assert_eq!(hd_bin_level(102), None);
+    for input in [&root, &folder] {
+        let dataset = Dataset::open_10x(input, LoadConfig::default()).unwrap();
+        assert_eq!(dataset.spatial_domain().bin_level, level);
+        assert_eq!(dataset.metadata_json()["tenx"]["bin_size_um"], 10);
+    }
+    let selected = Dataset::open_10x(
+        &root,
+        LoadConfig {
+            bin_level: Some(level),
+            ..LoadConfig::default()
+        },
+    )
+    .unwrap();
+    let cache = root.join("cached.kira-spatial.bin");
+    selected.export_kira_bin(&cache).unwrap();
+    let restored = Dataset::from_kira_bin(&cache).unwrap();
+    assert_eq!(
+        hd_bin_size_um(restored.spatial_domain().bin_level),
+        Some(10)
+    );
+    assert_eq!(restored.metadata_json()["tenx"]["bin_size_um"], 10);
+    let mismatch = Dataset::open_10x(
+        &folder,
+        LoadConfig {
+            bin_level: Some(2),
+            ..LoadConfig::default()
+        },
+    )
+    .unwrap_err();
+    assert!(mismatch.to_string().contains("does not match"));
+    fs::remove_dir_all(root).unwrap();
+}
+
 fn prepare_hd_fixture(tag: &str) -> PathBuf {
     let root = temp_dir_path(tag);
     write_bin_dataset(&root, 2).expect("write bin 2");

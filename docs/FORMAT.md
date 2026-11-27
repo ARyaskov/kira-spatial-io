@@ -63,6 +63,11 @@ Tissue mask (platform-independent):
 - `raw_bytes_len: u64` — must be a multiple of 8
 - `raw_bytes: [u64; raw_bytes_len / 8]` — bit `i` is in word `i / 64` at bit position `i % 64` (LSB0)
 
+The bin level code is 0 for non-HD domains. Codes 1 through 5 represent
+2, 8, 16, 32 and 64 µm. Other supported even HD sizes from 10 through
+100 µm use code 128 plus their size. The physical size is also available
+as tenx.bin_size_um in metadata for HD matrix inputs.
+
 ## Section 2: CSR Payload
 
 - `n_bins: u32`

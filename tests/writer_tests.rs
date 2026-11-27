@@ -84,7 +84,7 @@ fn writer_emits_valid_header_and_aligned_sections() {
     assert!(json_text.starts_with("{\"source\":{\"dataset_root\":"));
     assert!(json_text.contains("\"layout\":\"tenx-mtx\""));
     assert!(json_text.contains(
-        "\"tenx\":{\"bin_level_code\":0,\"bin_size_um\":0,\"duplicate_policy\":\"sum-per-bin-gene\",\"has_spatial\":true,\"hd\":false}"
+        "\"tenx\":{\"bin_level_code\":0,\"bin_size_um\":0,\"duplicate_policy\":\"sum-per-bin-gene\",\"has_spatial\":true,\"hd\":false,\"spatial_topology\":\"square\"}"
     ));
 
     fs::remove_dir_all(&root).expect("cleanup");
