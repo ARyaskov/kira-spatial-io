@@ -49,3 +49,7 @@ criterion = "0.8"
 name = "performance"
 harness = false
 required-features = ["hdf5"]
+
+[[example]]
+name = "export_h5ad"
+required-features = ["hdf5"]
