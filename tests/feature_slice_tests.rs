@@ -36,9 +36,9 @@ fn official_slices_align_mask_counts_and_umis_without_a_companion_file() {
     );
     triplets(
         file.create_group("feature_slices/0").unwrap(),
-        &[2, 0],
-        &[3, 0],
-        &[7, 999],
+        &vec![2; 70_000],
+        &vec![3; 70_000],
+        &vec![1; 70_000],
     );
     triplets(
         file.create_group("umis/total").unwrap(),
@@ -48,7 +48,10 @@ fn official_slices_align_mask_counts_and_umis_without_a_companion_file() {
     );
     drop(file);
 
-    let config = LoadConfig::default();
+    let config = LoadConfig {
+        memory_budget_mb: 1,
+        ..LoadConfig::default()
+    };
     let loaded = load_feature_slices(
         &path,
         &["ENSMUSG00000068012".into(), "ENSMUSG00000068034".into()],
@@ -58,7 +61,7 @@ fn official_slices_align_mask_counts_and_umis_without_a_companion_file() {
     .unwrap();
     assert_eq!(loaded.domain.grid_row.as_deref(), Some(&[1, 2][..]));
     assert_eq!(loaded.domain.grid_col.as_deref(), Some(&[4, 3][..]));
-    assert_eq!(loaded.values, [vec![0.0, 7.0], vec![0.0, 0.0]]);
+    assert_eq!(loaded.values, [vec![0.0, 70_000.0], vec![0.0, 0.0]]);
     assert_eq!(loaded.library_sizes, Some(vec![10.0, 11.0]));
     assert!(
         load_feature_slice_gene(&path, "same", config)
@@ -66,5 +69,14 @@ fn official_slices_align_mask_counts_and_umis_without_a_companion_file() {
             .to_string()
             .contains("ambiguous")
     );
+    let zero_budget = LoadConfig {
+        memory_budget_mb: 0,
+        ..LoadConfig::default()
+    };
+    let error = load_feature_slice_gene(&path, "ENSMUSG00000068012", zero_budget).unwrap_err();
+    assert!(matches!(
+        error,
+        kira_spatial_io::SpatialIoError::MemoryLimitExceeded(_)
+    ));
     std::fs::remove_file(path).unwrap();
 }

@@ -79,6 +79,7 @@ pub fn load_feature_slices(
         .iter()
         .map(|query| resolve_feature(query, keys.clone()))
         .collect::<Result<Vec<_>, _>>()?;
+    let budget = config.memory_budget_mb.saturating_mul(1024 * 1024);
     let slices = file.group("feature_slices").map_err(h5_error)?;
     let (domain, strict_mapping) = if file.link_exists("masks")
         && file
@@ -87,7 +88,7 @@ pub fn load_feature_slices(
             .link_exists("filtered")
     {
         (
-            read_tissue_mask(&file.group("masks/filtered").map_err(h5_error)?)?,
+            read_tissue_mask(&file.group("masks/filtered").map_err(h5_error)?, budget)?,
             false,
         )
     } else {
@@ -96,6 +97,11 @@ pub fn load_feature_slices(
             config.validate_strict,
         )
     };
+    let retained = retained_bytes(
+        domain.len(),
+        selected.len() + usize::from(require_library_sizes),
+    );
+    let chunk = chunk_rows(budget, retained)?;
     let coord_to_bin = index_domain(&domain)?;
 
     let values = selected
@@ -107,6 +113,7 @@ pub fn load_feature_slices(
                     &slices.group(&key).map_err(h5_error)?,
                     &coord_to_bin,
                     strict_mapping,
+                    chunk,
                 )
             } else {
                 // Space Ranger omits slices for known features with no UMIs.
@@ -118,7 +125,12 @@ pub fn load_feature_slices(
         let group = file.group("umis/total").map_err(|_| {
             invalid_input("feature slice normalization or count QC requires /umis/total")
         })?;
-        Some(read_projected(&group, &coord_to_bin, strict_mapping)?)
+        Some(read_projected(
+            &group,
+            &coord_to_bin,
+            strict_mapping,
+            chunk,
+        )?)
     } else {
         None
     };
@@ -131,14 +143,16 @@ pub fn load_feature_slices(
 
 type CoordinateIndex = Vec<((u32, u32), usize)>;
 
-fn read_tissue_mask(group: &Group) -> Result<SpatialDomain, SpatialIoError> {
-    let (row, col, mask) = read_triplets(group)?;
-    let mut coordinates: Vec<_> = row
-        .into_iter()
-        .zip(col)
-        .zip(mask)
-        .filter_map(|(coordinate, value)| (value != 0).then_some(coordinate))
-        .collect();
+fn read_tissue_mask(group: &Group, budget: usize) -> Result<SpatialDomain, SpatialIoError> {
+    let triplets = TripletReader::new(group)?;
+    let chunk = chunk_rows(budget, retained_bytes(triplets.len, 0))?;
+    let mut coordinates = Vec::new();
+    triplets.for_each(chunk, |row, col, value| {
+        if value != 0 {
+            coordinates.push((row, col));
+        }
+        Ok(())
+    })?;
     coordinates.sort_unstable();
     coordinates.dedup();
     let n = u32::try_from(coordinates.len())
@@ -185,10 +199,11 @@ fn read_projected(
     group: &Group,
     index: &CoordinateIndex,
     strict_mapping: bool,
+    chunk: usize,
 ) -> Result<Vec<f32>, SpatialIoError> {
-    let (rows, cols, counts) = read_triplets(group)?;
+    let triplets = TripletReader::new(group)?;
     let mut out = vec![0.0_f32; index.len()];
-    for ((row, col), count) in rows.into_iter().zip(cols).zip(counts) {
+    triplets.for_each(chunk, |row, col, count| {
         if let Ok(position) = index.binary_search_by_key(&(row, col), |&(coordinate, _)| coordinate)
         {
             out[index[position].1] += count as f32;
@@ -197,32 +212,78 @@ fn read_projected(
                 "feature slice coordinate ({row}, {col}) is missing from the companion mapping"
             )));
         }
-    }
+        Ok(())
+    })?;
     Ok(out)
 }
 
-type Triplets = (Vec<u32>, Vec<u32>, Vec<u32>);
-
-fn read_triplets(group: &Group) -> Result<Triplets, SpatialIoError> {
-    let rows = read_unsigned(&group.dataset("row").map_err(h5_error)?)?;
-    let cols = read_unsigned(&group.dataset("col").map_err(h5_error)?)?;
-    let data = read_unsigned(&group.dataset("data").map_err(h5_error)?)?;
-    if rows.len() != cols.len() || rows.len() != data.len() {
-        return Err(SpatialIoError::UnsupportedFormat(format!(
-            "mismatched row, col and data lengths in {}",
-            group.name(),
-        )));
-    }
-    Ok((rows, cols, data))
+fn retained_bytes(observations: usize, fields: usize) -> usize {
+    // Allow room for the domain, coordinate lookup and temporary mask construction.
+    observations
+        .saturating_mul(64_usize.saturating_add(fields.saturating_mul(4)))
+        .saturating_add(fields.saturating_mul(std::mem::size_of::<Vec<f32>>()))
 }
 
-fn read_unsigned(dataset: &hdf5::Dataset) -> Result<Vec<u32>, SpatialIoError> {
-    if dataset.ndim() != 1 {
-        return Err(SpatialIoError::UnsupportedFormat(format!(
-            "expected a one-dimensional dataset at {}",
-            dataset.name(),
+fn chunk_rows(budget: usize, retained: usize) -> Result<usize, SpatialIoError> {
+    // Three u32 slices plus conversion scratch (a source slice can be u64/i64).
+    let available = budget.saturating_sub(retained);
+    let chunk = (available / 32).min(65_536);
+    if chunk == 0 {
+        return Err(SpatialIoError::MemoryLimitExceeded(format!(
+            "feature slice requires at least {} bytes; configured budget is {budget} bytes",
+            retained.saturating_add(32)
         )));
     }
+    Ok(chunk)
+}
+
+struct TripletReader {
+    datasets: [hdf5::Dataset; 3],
+    len: usize,
+}
+
+impl TripletReader {
+    fn new(group: &Group) -> Result<Self, SpatialIoError> {
+        let datasets = [
+            group.dataset("row").map_err(h5_error)?,
+            group.dataset("col").map_err(h5_error)?,
+            group.dataset("data").map_err(h5_error)?,
+        ];
+        let len = datasets[0].size();
+        if datasets
+            .iter()
+            .any(|dataset| dataset.ndim() != 1 || dataset.size() != len)
+        {
+            return Err(SpatialIoError::UnsupportedFormat(format!(
+                "expected aligned one-dimensional row, col and data arrays in {}",
+                group.name(),
+            )));
+        }
+        Ok(Self { datasets, len })
+    }
+
+    fn for_each(
+        &self,
+        chunk: usize,
+        mut visit: impl FnMut(u32, u32, u32) -> Result<(), SpatialIoError>,
+    ) -> Result<(), SpatialIoError> {
+        for start in (0..self.len).step_by(chunk) {
+            let end = self.len.min(start.saturating_add(chunk));
+            let rows = read_unsigned(&self.datasets[0], start..end)?;
+            let cols = read_unsigned(&self.datasets[1], start..end)?;
+            let data = read_unsigned(&self.datasets[2], start..end)?;
+            for ((row, col), value) in rows.into_iter().zip(cols).zip(data) {
+                visit(row, col, value)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn read_unsigned(
+    dataset: &hdf5::Dataset,
+    range: std::ops::Range<usize>,
+) -> Result<Vec<u32>, SpatialIoError> {
     let invalid = || {
         SpatialIoError::UnsupportedFormat(format!(
             "expected unsigned 32-bit values at {}",
@@ -235,20 +296,24 @@ fn read_unsigned(dataset: &hdf5::Dataset) -> Result<Vec<u32>, SpatialIoError> {
         .map_err(h5_error)?
     {
         TypeDescriptor::Unsigned(hdf5::types::IntSize::U8) => dataset
-            .read_raw::<u64>()
+            .read_slice_1d::<u64, _>(range)
             .map_err(h5_error)?
             .into_iter()
             .map(|v| u32::try_from(v).map_err(|_| invalid()))
             .collect(),
-        TypeDescriptor::Unsigned(_) => Ok(dataset.read_raw::<u32>().map_err(h5_error)?),
+        TypeDescriptor::Unsigned(_) => Ok(dataset
+            .read_slice_1d::<u32, _>(range)
+            .map_err(h5_error)?
+            .into_raw_vec_and_offset()
+            .0),
         TypeDescriptor::Integer(_) => dataset
-            .read_raw::<i64>()
+            .read_slice_1d::<i64, _>(range)
             .map_err(h5_error)?
             .into_iter()
             .map(|v| u32::try_from(v).map_err(|_| invalid()))
             .collect(),
         TypeDescriptor::Boolean => Ok(dataset
-            .read_raw::<bool>()
+            .read_slice_1d::<bool, _>(range)
             .map_err(h5_error)?
             .into_iter()
             .map(u32::from)
