@@ -19,7 +19,11 @@ pub fn load_spatial_domain(
 ) -> Result<SpatialDomain, SpatialIoError> {
     let mut barcode_to_idx = HashMap::with_capacity(barcodes.len());
     for (idx, barcode) in barcodes.iter().enumerate() {
-        barcode_to_idx.insert(barcode.as_str(), idx);
+        if barcode_to_idx.insert(barcode.as_str(), idx).is_some() {
+            return Err(SpatialIoError::DimensionMismatch(format!(
+                "duplicate matrix barcode: {barcode}"
+            )));
+        }
     }
 
     let n = barcodes.len();
@@ -68,14 +72,15 @@ pub fn load_spatial_domain(
         let pxl_col = parse_f32(c5, "pxl_col_in_fullres", csv_path, lineno)?;
 
         let Some(&idx) = barcode_to_idx.get(barcode) else {
-            if cfg.validate_strict {
-                return Err(SpatialIoError::DimensionMismatch(format!(
-                    "{}: barcode in spatial not in barcodes: {barcode}",
-                    csv_path.display()
-                )));
-            }
+            // Filtered matrices use only a subset of the array positions.
             continue;
         };
+        if seen[idx] && cfg.validate_strict {
+            return Err(SpatialIoError::DimensionMismatch(format!(
+                "{}: duplicate coordinates for barcode: {barcode}",
+                csv_path.display()
+            )));
+        }
 
         x[idx] = pxl_col;
         y[idx] = pxl_row;

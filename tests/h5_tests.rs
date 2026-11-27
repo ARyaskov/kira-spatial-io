@@ -18,7 +18,7 @@ fn open_h5_loads_tiny_10x_layout() {
 
     fs::write(
         spatial_dir.join("tissue_positions.csv"),
-        "barcode,in_tissue,array_row,array_col,pxl_row_in_fullres,pxl_col_in_fullres\nBC2,1,1,2,10,20\nBC1,0,1,1,11,19\n",
+        "barcode,in_tissue,array_row,array_col,pxl_row_in_fullres,pxl_col_in_fullres\nBC2,1,1,2,10,20\nBC1,0,1,1,11,19\nOUTSIDE,0,2,0,20,10\n",
     )
     .expect("spatial");
 

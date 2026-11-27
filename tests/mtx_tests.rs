@@ -26,7 +26,7 @@ fn unsorted_triplets_become_sorted_by_gene_in_each_row() {
     .expect("mtx");
     fs::write(
         spatial_dir.join("tissue_positions.csv"),
-        "barcode,in_tissue,array_row,array_col,pxl_row_in_fullres,pxl_col_in_fullres\nBC1,1,0,0,10,10\nBC2,1,0,1,10,20\n",
+        "barcode,in_tissue,array_row,array_col,pxl_row_in_fullres,pxl_col_in_fullres\nBC1,1,0,0,10,10\nBC2,1,0,1,10,20\nOUTSIDE,0,2,0,20,10\n",
     )
     .expect("spatial");
 
