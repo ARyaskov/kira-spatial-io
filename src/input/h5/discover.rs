@@ -4,7 +4,7 @@ use crate::error::SpatialIoError;
 
 #[derive(Debug, Clone)]
 pub(crate) enum SpatialInput {
-    Csv(PathBuf),
+    TissuePositions(PathBuf),
     #[cfg(feature = "parquet")]
     Parquet(PathBuf),
 }
@@ -43,25 +43,13 @@ pub(crate) fn discover_h5_paths(path: &Path) -> Result<H5Paths, SpatialIoError> 
         (root.to_path_buf(), path.to_path_buf())
     };
 
-    let spatial_csv = {
-        let spatial_dir = root_dir.join("spatial");
-        if spatial_dir.is_dir() {
-            [
-                spatial_dir.join("tissue_positions.csv"),
-                spatial_dir.join("tissue_positions_list.csv"),
-            ]
-            .into_iter()
-            .find(|p| p.is_file())
-        } else {
-            None
-        }
-    };
-
-    if let Some(spatial_csv) = spatial_csv {
+    if let Some(path) =
+        crate::input::tenx::spatial::discover_tissue_positions(&root_dir.join("spatial"))
+    {
         return Ok(H5Paths {
             root_dir,
             h5_path,
-            spatial_input: SpatialInput::Csv(spatial_csv),
+            spatial_input: SpatialInput::TissuePositions(path),
         });
     }
 
@@ -86,7 +74,7 @@ pub(crate) fn discover_h5_paths(path: &Path) -> Result<H5Paths, SpatialIoError> 
     }
 
     Err(SpatialIoError::UnsupportedFormat(
-        "missing spatial coordinates: provide spatial/tissue_positions.csv (or tissue_positions_list.csv), or barcode_mappings.parquet when parquet feature is enabled"
+        "missing spatial coordinates: provide a supported spatial/tissue_positions table, or barcode_mappings.parquet when parquet feature is enabled"
             .to_string(),
     ))
 }

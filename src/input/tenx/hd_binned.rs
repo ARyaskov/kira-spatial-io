@@ -49,7 +49,7 @@ pub fn discover_hd_binned(root: &Path) -> Result<Option<HdBinnedLayout>, Spatial
 
     if bins.is_empty() {
         return Err(SpatialIoError::UnsupportedFormat(format!(
-            "no supported bin_*um folders found in {}",
+            "no supported square_*um or bin_*um folders found in {}",
             binned_root.display()
         )));
     }
@@ -127,11 +127,9 @@ pub fn um_from_level_code(code: u8) -> Option<u32> {
 }
 
 fn parse_bin_folder_um(name: &str) -> Option<u32> {
-    let prefix = "bin_";
-    let suffix = "um";
-    if !name.starts_with(prefix) || !name.ends_with(suffix) {
-        return None;
-    }
-    let middle = &name[prefix.len()..name.len() - suffix.len()];
-    middle.parse::<u32>().ok()
+    name.strip_prefix("square_")
+        .or_else(|| name.strip_prefix("bin_"))?
+        .strip_suffix("um")?
+        .parse()
+        .ok()
 }

@@ -8,7 +8,7 @@ pub(crate) struct TenxPaths {
     pub matrix_mtx: PathBuf,
     pub barcodes_tsv: PathBuf,
     pub features_tsv: PathBuf,
-    pub spatial_csv: PathBuf,
+    pub spatial_positions: PathBuf,
 }
 
 pub(crate) fn discover_tenx_paths(root: &Path) -> Result<TenxPaths, SpatialIoError> {
@@ -70,23 +70,20 @@ pub(crate) fn discover_tenx_paths(root: &Path) -> Result<TenxPaths, SpatialIoErr
         ));
     }
 
-    let spatial_csv = choose_existing(&[
-        spatial_dir.join("tissue_positions.csv"),
-        spatial_dir.join("tissue_positions_list.csv"),
-    ])
-    .ok_or_else(|| {
-        SpatialIoError::UnsupportedFormat(format!(
-            "missing tissue_positions.csv or tissue_positions_list.csv in {}",
-            spatial_dir.display()
-        ))
-    })?;
+    let spatial_positions =
+        super::spatial::discover_tissue_positions(&spatial_dir).ok_or_else(|| {
+            SpatialIoError::UnsupportedFormat(format!(
+                "missing supported tissue_positions table in {}",
+                spatial_dir.display()
+            ))
+        })?;
 
     Ok(TenxPaths {
         matrix_dir,
         matrix_mtx,
         barcodes_tsv,
         features_tsv,
-        spatial_csv,
+        spatial_positions,
     })
 }
 

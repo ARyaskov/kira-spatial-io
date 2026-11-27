@@ -245,7 +245,10 @@ fn find_first(normalized: &[String], candidates: &[&str]) -> Option<usize> {
         .find_map(|candidate| normalized.iter().position(|name| name == candidate))
 }
 
-fn read_required_string(array: &dyn Array, row_idx: usize) -> Result<String, SpatialIoError> {
+pub(super) fn read_required_string(
+    array: &dyn Array,
+    row_idx: usize,
+) -> Result<String, SpatialIoError> {
     let value = read_optional_string(array, row_idx)?.ok_or_else(|| {
         SpatialIoError::UnsupportedFormat("parquet barcode contains null value".to_string())
     })?;
@@ -327,7 +330,7 @@ fn read_optional_u64(
     Ok(Some(value))
 }
 
-fn read_optional_u32(
+pub(super) fn read_optional_u32(
     array: &dyn Array,
     row_idx: usize,
     column: &str,
@@ -347,7 +350,7 @@ fn read_optional_u32(
     }
 }
 
-fn read_optional_f32(
+pub(super) fn read_optional_f32(
     array: &dyn Array,
     row_idx: usize,
     column: &str,

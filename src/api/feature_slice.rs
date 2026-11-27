@@ -31,7 +31,7 @@ pub fn load_feature_slice_gene<P: AsRef<Path>>(
 ) -> Result<FeatureSliceGene, SpatialIoError> {
     let paths = discover::discover_h5_paths(path.as_ref())?;
     let parquet_path = match &paths.spatial_input {
-        discover::SpatialInput::Csv(_) => {
+        discover::SpatialInput::TissuePositions(_) => {
             return Err(SpatialIoError::UnsupportedFormat(
                 "feature_slice fallback requires barcode_mappings.parquet".to_string(),
             ));

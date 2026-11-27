@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use arrow2::array::{Array, Float32Array, UInt32Array, UInt64Array, Utf8Array};
+use arrow2::array::{Array, BooleanArray, Float32Array, UInt32Array, UInt64Array, Utf8Array};
 use arrow2::chunk::Chunk;
 use arrow2::datatypes::{DataType, Field, Schema};
 use arrow2::io::parquet::write::{
@@ -58,6 +58,51 @@ fn parquet_mapping_respects_low_memory_budget() {
     fs::remove_dir_all(&root).expect("cleanup");
 }
 
+#[test]
+fn open_hd_square_folder_with_official_tissue_positions() {
+    let root = temp_dir_path("square_positions");
+    write_bin_dataset(&root, 8).unwrap();
+    let bins = root.join("binned_outputs");
+    let square = bins.join("square_008um");
+    fs::rename(bins.join("bin_8um"), &square).unwrap();
+    fs::remove_file(square.join("spatial/tissue_positions.csv")).unwrap();
+
+    let schema = Schema::from(vec![
+        Field::new("barcode", DataType::Utf8, false),
+        Field::new("in_tissue", DataType::Boolean, false),
+        Field::new("array_row", DataType::UInt32, false),
+        Field::new("array_col", DataType::UInt32, false),
+        Field::new("pxl_row_in_fullres", DataType::Float32, false),
+        Field::new("pxl_col_in_fullres", DataType::Float32, false),
+    ]);
+    let chunk: Chunk<Box<dyn Array>> = Chunk::new(vec![
+        Box::new(Utf8Array::<i32>::from_slice(["BC2", "OUTSIDE", "BC1"])),
+        Box::new(BooleanArray::from_slice([true, false, false])),
+        Box::new(UInt32Array::from_slice([7, 9, 4])),
+        Box::new(UInt32Array::from_slice([8, 9, 5])),
+        Box::new(Float32Array::from_slice([123.5, 100.0, 132.75])),
+        Box::new(Float32Array::from_slice([55.5, 100.0, 67.25])),
+    ]);
+    write_parquet(
+        &square.join("spatial/tissue_positions.parquet"),
+        schema,
+        chunk,
+    )
+    .unwrap();
+
+    let ds = Dataset::open_10x(&root, LoadConfig::default()).unwrap();
+    let domain = ds.spatial_domain();
+    assert_eq!(domain.grid_row.as_deref(), Some([4, 7].as_slice()));
+    assert_eq!(domain.grid_col.as_deref(), Some([5, 8].as_slice()));
+    assert_eq!(domain.x, [67.25, 55.5]);
+    assert_eq!(domain.y, [132.75, 123.5]);
+    assert!(!domain.tissue_mask[0]);
+    assert!(domain.tissue_mask[1]);
+    assert_eq!(ds.metadata_core().bin_level, 2);
+    assert_eq!(ds.expression_csr().data, [5.0, 1.0, 6.0]);
+    fs::remove_dir_all(&root).unwrap();
+}
+
 fn write_mapping_parquet(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let schema = Schema::from(vec![
         Field::new("barcode", DataType::Utf8, false),
@@ -77,6 +122,14 @@ fn write_mapping_parquet(path: &Path) -> Result<(), Box<dyn std::error::Error>> 
         Box::new(Float32Array::from([Some(51.0), Some(21.0), Some(11.0)])) as Box<dyn Array>,
     ]);
 
+    write_parquet(path, schema, chunk)
+}
+
+fn write_parquet(
+    path: &Path,
+    schema: Schema,
+    chunk: Chunk<Box<dyn Array>>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let options = WriteOptions {
         write_statistics: false,
         version: Version::V2,

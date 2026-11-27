@@ -24,7 +24,7 @@ pub fn load_10x_h5<P: AsRef<Path>>(path: P, cfg: LoadConfig) -> Result<Dataset, 
     let feature_build = features::load_features(&h5)?;
 
     let mut spatial_domain = match &paths.spatial_input {
-        discover::SpatialInput::Csv(csv_path) => {
+        discover::SpatialInput::TissuePositions(csv_path) => {
             spatial::load_spatial_domain(csv_path, &barcodes, &cfg)?
         }
         #[cfg(feature = "parquet")]
@@ -66,7 +66,7 @@ pub fn load_10x_h5<P: AsRef<Path>>(path: P, cfg: LoadConfig) -> Result<Dataset, 
     };
 
     let spatial_source = match &paths.spatial_input {
-        discover::SpatialInput::Csv(path) => path.display().to_string(),
+        discover::SpatialInput::TissuePositions(path) => path.display().to_string(),
         #[cfg(feature = "parquet")]
         discover::SpatialInput::Parquet(path) => path.display().to_string(),
     };

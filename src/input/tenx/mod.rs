@@ -58,7 +58,7 @@ pub(crate) fn load_10x_mtx<P: AsRef<Path>>(
     effective_cfg.bin_level = effective_bin_level;
 
     let mut spatial_domain =
-        spatial::load_spatial_domain(&paths.spatial_csv, &barcodes, &effective_cfg)?;
+        spatial::load_spatial_domain(&paths.spatial_positions, &barcodes, &effective_cfg)?;
     let sort_result = sort_bins(&mut spatial_domain)?;
 
     let csr = mtx::build_csr_from_mtx_path(
