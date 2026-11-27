@@ -71,8 +71,8 @@ See [docs/DETERMINISM.md](docs/DETERMINISM.md).
 
 ## Versioning Policy
 
-- Crate version follows semver (`1.x.y`).
-- `.kira-spatial.bin` layout is frozen for v1.x (`KIRA_SPATIAL_BIN_VERSION = 1`).
+- The crate version follows semver.
+- The current `.kira-spatial.bin` layout is v2 (`KIRA_SPATIAL_BIN_VERSION = 2`).
 - Backward compatibility is guaranteed within major version for stable API and binary layout.
 
 See [docs/API_CONTRACT.md](docs/API_CONTRACT.md) and [docs/FORMAT.md](docs/FORMAT.md).

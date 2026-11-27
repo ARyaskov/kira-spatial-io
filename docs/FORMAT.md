@@ -111,6 +111,16 @@ The dataset hash lives only in the file header — keeping a single source of tr
 
 Numeric values may be integers or finite floats. Floats are serialized through `serde_json` (Ryū-style), which is deterministic for the same input value. NaN / Infinity are rejected.
 
+## Section 6: Observation Barcodes (Optional)
+
+- `n_bins: u32` — equals the domain length.
+- For each observation in domain order, `barcode_len: u32` and
+  `barcode_bytes: [u8; barcode_len]` (UTF-8).
+
+Section 6 uses the standard payload CRC and optional compression. Dataset
+identity remains compatible with section 6 absent, using the five mandatory
+sections listed below.
+
 ## Dataset Hash
 
 The dataset hash is the **leading 16 bytes** of a BLAKE3 digest computed over a fixed sequence of canonical, platform-independent byte streams, in this order:
