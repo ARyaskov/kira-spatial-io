@@ -9,7 +9,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 from spatialdata import SpatialData
-from spatialdata.models import Image2DModel, PointsModel, TableModel
+from spatialdata.models import Image2DModel, PointsModel, ShapesModel, TableModel
 from spatialdata.transformations import Identity, Scale
 
 
@@ -31,6 +31,31 @@ def registered_image(path: Path, scale: float):
     )
 
 
+def registered_polygons(path: Path, id_column: str, barcodes: pd.Index, coordinate_system: str):
+    import geopandas as gpd
+
+    polygons = gpd.read_file(path)
+    if id_column not in polygons.columns or polygons[id_column].isna().any():
+        raise ValueError(f"Polygon IDs in {id_column!r} are missing.")
+    ids = pd.Index(polygons[id_column].astype(str), name="barcode")
+    if ids.has_duplicates or (ids == "").any():
+        raise ValueError(f"Polygon IDs in {id_column!r} must be unique and nonempty.")
+    if missing := barcodes.difference(ids).size:
+        raise ValueError(f"Missing polygons for {missing} observation barcodes.")
+    polygons.index = ids
+    polygons = polygons.loc[barcodes].copy()
+    geometry = polygons.geometry
+    if (
+        not geometry.geom_type.isin(("Polygon", "MultiPolygon")).all()
+        or not geometry.is_valid.all()
+        or geometry.is_empty.any()
+    ):
+        raise ValueError("Every matched geometry must be a valid, nonempty polygon.")
+    # Interpret polygon coordinates in the declared frame without reprojection.
+    polygons = polygons.set_crs(None, allow_override=True)
+    return ShapesModel.parse(polygons, transformations={coordinate_system: Identity()})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
@@ -38,7 +63,11 @@ def main() -> None:
     parser.add_argument("--image", type=Path, help="Optional registered histology image.")
     parser.add_argument("--image-resolution", choices=("fullres", "hires", "lowres"))
     parser.add_argument("--scalefactors", type=Path, help="Space Ranger scalefactors_json.json.")
+    parser.add_argument("--polygons", type=Path, help="Optional registered GeoJSON polygons.")
+    parser.add_argument("--polygon-id-column", help="GeoJSON property matching observation barcodes.")
     args = parser.parse_args()
+    if (args.polygons is None) != (args.polygon_id_column is None):
+        parser.error("--polygons and --polygon-id-column must be provided together.")
     if args.image is None and (args.image_resolution or args.scalefactors):
         parser.error("Image resolution and scale factors require --image.")
     resolution = args.image_resolution or "fullres"
@@ -63,7 +92,16 @@ def main() -> None:
         index=matrix.obs_names,
         columns=["x", "y"],
     )
+    shapes = {}
     region = "observations"
+    if args.polygons is not None:
+        region = "cells"
+        try:
+            shapes[region] = registered_polygons(
+                args.polygons, args.polygon_id_column, matrix.obs_names, coordinate_system
+            )
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     # Keep the point index and the table's instance identifier identical.
     points = PointsModel.parse(
         coordinates.sort_index(),
@@ -80,7 +118,12 @@ def main() -> None:
         if coordinate_system != "full-resolution-pixel":
             parser.error("Registering histology requires coordinates in full-resolution pixels.")
         images["histology"] = registered_image(args.image, scale)
-    SpatialData(points={region: points}, tables={"counts": table}, images=images).write(args.output)
+    SpatialData(
+        points={"observations": points},
+        tables={"counts": table},
+        images=images,
+        shapes=shapes,
+    ).write(args.output)
 
 
 if __name__ == "__main__":

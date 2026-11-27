@@ -38,6 +38,11 @@ downsampled histology in the same full-resolution pixel frame. Use `lowres`
 with the matching image, or omit the resolution for the registered
 full-resolution image.
 
+Pass `--polygons cells.geojson --polygon-id-column barcode` to link the
+count matrix to registered segmentation polygons. The selected property
+must contain the same observation barcodes as the H5AD. Polygon
+coordinates must already use the coordinate system recorded in H5AD.
+
 ```r
 sce <- zellkonverter::readH5AD("sample.h5ad", X_name = "counts")
 spe <- SpatialExperiment::SpatialExperiment(
