@@ -1,6 +1,6 @@
 #![cfg(feature = "hdf5")]
 
-use hdf5::{Group, types::VarLenUnicode};
+use hdf5::{Group, types::FixedAscii};
 use kira_spatial_io::{LoadConfig, load_feature_slice_gene, load_feature_slices};
 
 #[test]
@@ -8,8 +8,11 @@ fn official_slices_align_mask_counts_and_umis_without_a_companion_file() {
     let path = std::env::temp_dir().join(format!("kira-io-slices-{}.h5", std::process::id()));
     let file = hdf5::File::create_excl(&path).unwrap();
     let features = file.create_group("features").unwrap();
-    for (column, entries) in [("name", ["same", "same"]), ("id", ["id1", "id2"])] {
-        let entries = entries.map(|entry| entry.parse::<VarLenUnicode>().unwrap());
+    for (column, entries) in [
+        ("name", ["same", "same"]),
+        ("id", ["ENSMUSG00000068012", "ENSMUSG00000068034"]),
+    ] {
+        let entries = entries.map(|entry| FixedAscii::<18>::from_ascii(entry).unwrap());
         features
             .new_dataset_builder()
             .with_data(&entries)
@@ -46,8 +49,13 @@ fn official_slices_align_mask_counts_and_umis_without_a_companion_file() {
     drop(file);
 
     let config = LoadConfig::default();
-    let loaded =
-        load_feature_slices(&path, &["id1".into(), "id2".into()], true, config.clone()).unwrap();
+    let loaded = load_feature_slices(
+        &path,
+        &["ENSMUSG00000068012".into(), "ENSMUSG00000068034".into()],
+        true,
+        config.clone(),
+    )
+    .unwrap();
     assert_eq!(loaded.domain.grid_row.as_deref(), Some(&[1, 2][..]));
     assert_eq!(loaded.domain.grid_col.as_deref(), Some(&[4, 3][..]));
     assert_eq!(loaded.values, [vec![0.0, 7.0], vec![0.0, 0.0]]);
