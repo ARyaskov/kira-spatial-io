@@ -34,6 +34,14 @@ fn unsorted_triplets_become_sorted_by_gene_in_each_row() {
     assert_eq!(ds.expression_csr().indptr.to_u64_vec(), vec![0, 2, 4]);
     assert_eq!(ds.expression_csr().indices, vec![0, 1, 1, 2]);
 
+    let raw_dir = root.join("raw_feature_bc_matrix");
+    fs::rename(&matrix_dir, &raw_dir).expect("rename as raw matrix");
+    for path in [&root, &raw_dir] {
+        let raw = Dataset::open_10x(path, LoadConfig::default()).expect("open raw matrix");
+        assert_eq!(raw.expression_csr().data, ds.expression_csr().data);
+        assert_eq!(raw.spatial_domain().grid_col, ds.spatial_domain().grid_col);
+    }
+
     fs::remove_dir_all(&root).expect("cleanup");
 }
 

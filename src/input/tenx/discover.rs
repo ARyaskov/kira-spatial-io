@@ -13,8 +13,11 @@ pub(crate) struct TenxPaths {
 
 pub(crate) fn discover_tenx_paths(root: &Path) -> Result<TenxPaths, SpatialIoError> {
     let filtered = root.join("filtered_feature_bc_matrix");
+    let raw = root.join("raw_feature_bc_matrix");
     let matrix_dir = if filtered.is_dir() {
         filtered
+    } else if raw.is_dir() {
+        raw
     } else {
         root.to_path_buf()
     };
@@ -63,7 +66,15 @@ pub(crate) fn discover_tenx_paths(root: &Path) -> Result<TenxPaths, SpatialIoErr
         }
     })?;
 
-    let spatial_dir = root.join("spatial");
+    let spatial_parent = if root
+        .file_name()
+        .is_some_and(|name| name == "filtered_feature_bc_matrix" || name == "raw_feature_bc_matrix")
+    {
+        root.parent().unwrap_or(root)
+    } else {
+        root
+    };
+    let spatial_dir = spatial_parent.join("spatial");
     if !spatial_dir.is_dir() {
         return Err(SpatialIoError::UnsupportedFormat(
             "missing spatial/".to_string(),
