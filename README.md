@@ -30,8 +30,13 @@ cargo run --example export_h5ad --features parquet -- /path/to/outs sample.h5ad
 python examples/h5ad_to_spatialdata.py sample.h5ad sample.zarr
 ```
 
-The SpatialData example requires `spatialdata` and `anndata`. It writes
+The SpatialData example requires `spatialdata` and `anndata`, plus `imageio` for histology. It writes
 points and a linked counts table in the source coordinate system.
+Pass `--image /path/to/spatial/tissue_hires_image.png --image-resolution hires
+--scalefactors /path/to/spatial/scalefactors_json.json` to place the
+downsampled histology in the same full-resolution pixel frame. Use `lowres`
+with the matching image, or omit the resolution for the registered
+full-resolution image.
 
 ```r
 sce <- zellkonverter::readH5AD("sample.h5ad", X_name = "counts")
