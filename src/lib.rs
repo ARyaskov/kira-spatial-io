@@ -38,8 +38,10 @@ pub mod model;
 #[cfg(feature = "hdf5")]
 pub use api::anndata::write_h5ad;
 pub use api::dataset::Dataset;
-#[cfg(all(feature = "parquet", feature = "hdf5"))]
-pub use api::feature_slice::{FeatureSliceGene, load_feature_slice_gene};
+#[cfg(feature = "hdf5")]
+pub use api::feature_slice::{
+    FeatureSliceGene, FeatureSlices, load_feature_slice_gene, load_feature_slices,
+};
 pub use config::{CompressionPolicy, DuplicatePolicy, LoadConfig};
 pub use error::{IoPathExt, SpatialIoError};
 pub use model::coord::CoordSystem;
