@@ -44,7 +44,7 @@ fn feature_table_sorted_and_reindexed() {
 }
 
 #[test]
-fn feature_table_rejects_duplicate_gene_names() {
+fn feature_table_preserves_shared_symbols_and_rejects_duplicate_feature_keys() {
     let root = temp_root("features_duplicate");
     let matrix_dir = root.join("filtered_feature_bc_matrix");
     let spatial_dir = root.join("spatial");
@@ -55,7 +55,7 @@ fn feature_table_rejects_duplicate_gene_names() {
     fs::write(matrix_dir.join("barcodes.tsv"), "BC1\n").expect("barcodes");
     fs::write(
         matrix_dir.join("features.tsv"),
-        "id1\tG\tGene Expression\nid2\tG\tGene Expression\n",
+        "id2\tG\tGene Expression\nid1\tG\tGene Expression\n",
     )
     .expect("features");
     fs::write(
@@ -69,8 +69,25 @@ fn feature_table_rejects_duplicate_gene_names() {
     )
     .expect("spatial");
 
-    let err = Dataset::open_10x(&root, LoadConfig::default()).expect_err("duplicate should fail");
-    assert!(err.to_string().contains("duplicate gene: G"));
+    let ds = Dataset::open_10x(&root, LoadConfig::default()).expect("shared symbols are valid");
+    assert_eq!(ds.features().rows[0].feature_id, "id1");
+    assert_eq!(ds.features().rows[1].feature_id, "id2");
+    assert_eq!(ds.expression_csr().indices, [1]);
+    let serialized = root.join("shared-symbols.bin");
+    ds.export_kira_bin(&serialized).unwrap();
+    let restored = Dataset::from_kira_bin(&serialized).unwrap();
+    assert_eq!(restored.features().rows, ds.features().rows);
+
+    fs::write(
+        matrix_dir.join("features.tsv"),
+        "id1\tG\tGene Expression\nid1\tOTHER\tGene Expression\n",
+    )
+    .unwrap();
+    let err = Dataset::open_10x(&root, LoadConfig::default()).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("duplicate gene: Gene Expression:id1")
+    );
 
     fs::remove_dir_all(&root).expect("cleanup");
 }

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::BufRead;
 use std::path::Path;
 
@@ -60,23 +61,34 @@ pub(crate) fn load_feature_rows(path: &Path) -> Result<Vec<FeatureRowRaw>, Spati
     Ok(out)
 }
 
-/// Builds canonical feature table sorted by `gene_name`.
+/// Sort by symbol, type and upstream feature ID.
 pub(crate) fn build_feature_table(
     rows: Vec<FeatureRowRaw>,
 ) -> Result<FeatureBuildResult, SpatialIoError> {
     let mut indexed: Vec<(usize, FeatureRowRaw)> = rows.into_iter().enumerate().collect();
-    indexed.sort_by(|a, b| a.1.gene_name.cmp(&b.1.gene_name));
+    indexed.sort_by(|(_, a), (_, b)| {
+        (&a.gene_name, &a.feature_type, &a.feature_id).cmp(&(
+            &b.gene_name,
+            &b.feature_type,
+            &b.feature_id,
+        ))
+    });
+    {
+        let mut seen = HashSet::with_capacity(indexed.len());
+        for (_, raw) in &indexed {
+            if !seen.insert((&raw.feature_type, &raw.feature_id)) {
+                return Err(SpatialIoError::DuplicateGene(format!(
+                    "{}:{}",
+                    raw.feature_type, raw.feature_id,
+                )));
+            }
+        }
+    }
 
     let mut out = Vec::with_capacity(indexed.len());
     let mut old_to_new = vec![0_u32; indexed.len()];
-    let mut last_name: Option<String> = None;
 
     for (new_id, (old_idx, raw)) in indexed.into_iter().enumerate() {
-        if last_name.as_deref().is_some_and(|n| n == raw.gene_name) {
-            return Err(SpatialIoError::DuplicateGene(raw.gene_name));
-        }
-        last_name = Some(raw.gene_name.clone());
-
         old_to_new[old_idx] = new_id as u32;
         out.push(FeatureRow {
             gene_id: new_id as u32,

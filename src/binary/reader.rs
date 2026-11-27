@@ -524,8 +524,8 @@ fn decode_feature_table(data: &[u8], budget: u64) -> Result<FeatureTable, Spatia
         "feature table declared size",
     )?;
     let mut rows = Vec::with_capacity(n_genes);
-    let mut seen_names = HashSet::with_capacity(n_genes);
-    let mut prev_name: Option<String> = None;
+    let mut keys = HashSet::with_capacity(n_genes);
+    let mut prev_key = None;
 
     for i in 0..n_genes {
         let gene_id = r.read_u32("gene_id")?;
@@ -539,19 +539,18 @@ fn decode_feature_table(data: &[u8], budget: u64) -> Result<FeatureTable, Spatia
         let gene_name = r.read_len_prefixed_string("gene_name")?;
         let feature_type = r.read_len_prefixed_string("feature_type")?;
 
-        if !seen_names.insert(gene_name.clone()) {
+        if !keys.insert((feature_type.clone(), feature_id.clone())) {
             return Err(SpatialIoError::InvalidCsr(format!(
-                "feature table invariant: duplicate gene_name {gene_name}"
+                "feature table invariant: duplicate feature key {feature_type}:{feature_id}"
             )));
         }
-        if let Some(prev) = &prev_name
-            && gene_name <= *prev
-        {
+        let key = (gene_name.clone(), feature_type.clone(), feature_id.clone());
+        if prev_key.as_ref().is_some_and(|previous| previous >= &key) {
             return Err(SpatialIoError::InvalidCsr(
-                "feature table invariant: gene_name not strictly sorted".to_string(),
+                "feature table is not sorted by symbol, type and feature ID".to_string(),
             ));
         }
-        prev_name = Some(gene_name.clone());
+        prev_key = Some(key);
 
         rows.push(FeatureRow {
             gene_id,

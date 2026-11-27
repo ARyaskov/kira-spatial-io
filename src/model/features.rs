@@ -24,7 +24,7 @@ impl FeatureRow {
     }
 }
 
-/// Canonical feature table ordered by `gene_name`.
+/// Canonical feature table ordered by symbol, feature type and upstream ID.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct FeatureTable {
