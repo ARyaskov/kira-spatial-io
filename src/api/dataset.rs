@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde_json::Value;
@@ -23,6 +24,7 @@ pub struct Dataset {
     features: FeatureTable,
     metadata_core: DatasetMetaCore,
     metadata_json: Value,
+    observation_barcodes: Option<Vec<String>>,
     #[cfg(feature = "parquet")]
     barcode_mapping: Option<BarcodeMappingTable>,
 }
@@ -91,6 +93,31 @@ impl Dataset {
         &self.metadata_json
     }
 
+    /// Original observation barcodes in the same order as CSR rows and coordinates.
+    pub fn observation_barcodes(&self) -> Option<&[String]> {
+        self.observation_barcodes.as_deref()
+    }
+
+    /// Attach unique observation barcodes in canonical row order.
+    pub fn with_observation_barcodes(
+        mut self,
+        barcodes: Vec<String>,
+    ) -> Result<Self, SpatialIoError> {
+        if barcodes.len() != self.spatial_domain.len() {
+            return Err(SpatialIoError::DimensionMismatch(
+                "observation barcode count does not match the spatial domain".to_owned(),
+            ));
+        }
+        let mut seen = HashSet::with_capacity(barcodes.len());
+        for barcode in &barcodes {
+            if barcode.is_empty() || !seen.insert(barcode) {
+                return Err(SpatialIoError::DuplicateBarcode(barcode.clone()));
+            }
+        }
+        self.observation_barcodes = Some(barcodes);
+        Ok(self)
+    }
+
     #[cfg(feature = "parquet")]
     /// Returns optional parquet barcode mapping table.
     pub fn barcode_mapping(&self) -> Option<&BarcodeMappingTable> {
@@ -111,6 +138,7 @@ impl Dataset {
             features,
             metadata_core,
             metadata_json,
+            observation_barcodes: None,
             #[cfg(feature = "parquet")]
             barcode_mapping: None,
         }

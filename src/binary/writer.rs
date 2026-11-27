@@ -12,7 +12,7 @@ use crate::binary::compress::zstd_compress;
 use crate::binary::format::{
     CSR_FLAG_INDPTR_U32, HEADER_SIZE, Header, MAGIC, MANDATORY_SECTION_IDS, SECTION_ENTRY_SIZE,
     SECTION_FLAG_ZSTD, SECTION_ID_CSR, SECTION_ID_FEATURE_TABLE, SECTION_ID_META_CORE,
-    SECTION_ID_META_JSON, SECTION_ID_SPATIAL_DOMAIN, SectionEntry,
+    SECTION_ID_META_JSON, SECTION_ID_OBSERVATION_BARCODES, SECTION_ID_SPATIAL_DOMAIN, SectionEntry,
 };
 use crate::binary::hash::compute_dataset_hash;
 use crate::config::CompressionPolicy;
@@ -65,13 +65,22 @@ pub fn write_kira_bin_with_compression<P: AsRef<Path>>(
     let mut json_buf = Vec::new();
     write_metadata_json_section(&mut json_buf, &canonical_json_bytes)?;
 
-    let raw_sections: [(u16, Vec<u8>); 5] = [
+    let mut raw_sections = vec![
         (SECTION_ID_SPATIAL_DOMAIN, spatial_buf),
         (SECTION_ID_CSR, csr_buf),
         (SECTION_ID_FEATURE_TABLE, features_buf),
         (SECTION_ID_META_CORE, meta_buf),
         (SECTION_ID_META_JSON, json_buf),
     ];
+
+    if let Some(barcodes) = ds.observation_barcodes() {
+        let mut payload = Vec::new();
+        payload.write_all(&(barcodes.len() as u32).to_le_bytes())?;
+        for barcode in barcodes {
+            write_len_prefixed_str(&mut payload, barcode)?;
+        }
+        raw_sections.push((SECTION_ID_OBSERVATION_BARCODES, payload));
+    }
 
     let compress_level = match compression {
         CompressionPolicy::None => None,

@@ -5,7 +5,10 @@ use serde_json::json;
 
 use crate::api::dataset::Dataset;
 use crate::config::LoadConfig;
-use crate::determinism::{json::canonicalize_json, sort::sort_bins};
+use crate::determinism::{
+    json::canonicalize_json,
+    sort::{reorder_barcodes, sort_bins},
+};
 use crate::error::SpatialIoError;
 use crate::input::h5::{barcodes, discover, features, matrix};
 use crate::input::tenx::spatial;
@@ -83,11 +86,12 @@ pub fn load_10x_h5<P: AsRef<Path>>(path: P, cfg: LoadConfig) -> Result<Dataset, 
         }
     }));
 
-    Ok(Dataset::from_parts(
+    Dataset::from_parts(
         spatial_domain,
         csr,
         feature_build.table,
         metadata_core,
         metadata_json,
-    ))
+    )
+    .with_observation_barcodes(reorder_barcodes(barcodes, &sort_result.old_to_new))
 }

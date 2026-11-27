@@ -27,6 +27,8 @@ pub const SECTION_ID_FEATURE_TABLE: u16 = 3;
 pub const SECTION_ID_META_CORE: u16 = 4;
 /// Section identifier for the canonical JSON metadata payload.
 pub const SECTION_ID_META_JSON: u16 = 5;
+/// Optional original observation barcodes in canonical bin order.
+pub const SECTION_ID_OBSERVATION_BARCODES: u16 = 6;
 
 /// Mandatory section identifiers, in canonical write order.
 pub const MANDATORY_SECTION_IDS: [u16; 5] = [

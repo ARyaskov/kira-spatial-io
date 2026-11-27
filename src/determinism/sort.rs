@@ -89,6 +89,14 @@ pub fn sort_bins(domain: &mut SpatialDomain) -> Result<SortBinsResult, SpatialIo
     Ok(SortBinsResult { old_to_new })
 }
 
+pub(crate) fn reorder_barcodes(barcodes: Vec<String>, old_to_new: &[u32]) -> Vec<String> {
+    let mut sorted = vec![String::new(); barcodes.len()];
+    for (barcode, &index) in barcodes.into_iter().zip(old_to_new) {
+        sorted[index as usize] = barcode;
+    }
+    sorted
+}
+
 fn permute_vec<T: Copy>(data: &[T], perm: &[usize]) -> Vec<T> {
     let mut out = Vec::with_capacity(perm.len());
     out.extend(perm.iter().map(|&i| data[i]));

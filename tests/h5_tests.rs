@@ -32,6 +32,12 @@ fn open_h5_loads_tiny_10x_layout() {
     assert_eq!(ds.expression_csr().indices, vec![0, 0, 1]);
     assert_eq!(ds.expression_csr().data, vec![4.0, 1.0, 7.0]);
 
+    assert_eq!(ds.observation_barcodes().unwrap(), ["BC1", "BC2"]);
+    let serialized = root.join("dataset.kira-spatial.bin");
+    ds.export_kira_bin(&serialized).unwrap();
+    let restored = Dataset::from_kira_bin(&serialized).unwrap();
+    assert_eq!(restored.observation_barcodes().unwrap(), ["BC1", "BC2"]);
+
     fs::remove_dir_all(&root).expect("cleanup");
 }
 

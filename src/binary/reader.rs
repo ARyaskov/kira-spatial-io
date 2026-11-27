@@ -15,7 +15,7 @@ use crate::binary::format::{
     CSR_FLAG_INDPTR_U32, HEADER_SIZE, KIRA_SPATIAL_BIN_VERSION, MAGIC, MANDATORY_SECTION_IDS,
     MAX_SECTION_COUNT, MIN_SECTION_COUNT, SECTION_ENTRY_SIZE, SECTION_FLAG_ZSTD, SECTION_ID_CSR,
     SECTION_ID_FEATURE_TABLE, SECTION_ID_META_CORE, SECTION_ID_META_JSON,
-    SECTION_ID_SPATIAL_DOMAIN, SectionEntry,
+    SECTION_ID_OBSERVATION_BARCODES, SECTION_ID_SPATIAL_DOMAIN, SectionEntry,
 };
 use crate::binary::hash::compute_dataset_hash;
 use crate::config::LoadConfig;
@@ -162,7 +162,9 @@ pub fn read_kira_bin_with<P: AsRef<Path>>(
 
     let mut mandatory: HashMap<u16, SectionEntry> = HashMap::new();
     for section in &sections {
-        if MANDATORY_SECTION_IDS.contains(&section.id) {
+        if MANDATORY_SECTION_IDS.contains(&section.id)
+            || section.id == SECTION_ID_OBSERVATION_BARCODES
+        {
             if section.offset == 0 || section.length == 0 {
                 return Err(SpatialIoError::UnsupportedFormat(format!(
                     "mandatory section {} has zero offset/length",
@@ -223,13 +225,34 @@ pub fn read_kira_bin_with<P: AsRef<Path>>(
         meta.dataset_hash = header_hash;
     }
 
-    Ok(Dataset::from_parts(
-        spatial,
-        csr,
-        features,
-        meta,
-        metadata_json,
-    ))
+    let n_bins = spatial.len();
+    let dataset = Dataset::from_parts(spatial, csr, features, meta, metadata_json);
+    if let Some(&section) = mandatory.get(&SECTION_ID_OBSERVATION_BARCODES) {
+        let payload = decode_section_payload(bytes, section)?;
+        ensure_alloc_within_budget(
+            (n_bins as u64).saturating_mul(std::mem::size_of::<String>() as u64),
+            budget_bytes,
+            "observation barcode table",
+        )?;
+        let mut reader = SliceCursor::new(&payload, "observation_barcodes");
+        if reader.read_u32("count")? as usize != n_bins {
+            return Err(SpatialIoError::DimensionMismatch(
+                "observation barcode count differs from the domain".to_owned(),
+            ));
+        }
+        let mut barcodes = Vec::with_capacity(n_bins);
+        for _ in 0..n_bins {
+            barcodes.push(reader.read_len_prefixed_string("barcode")?);
+        }
+        if !reader.is_eof() {
+            return Err(SpatialIoError::UnsupportedFormat(
+                "observation barcode section contains trailing bytes".to_owned(),
+            ));
+        }
+        dataset.with_observation_barcodes(barcodes)
+    } else {
+        Ok(dataset)
+    }
 }
 
 fn decode_section_payload<'a>(

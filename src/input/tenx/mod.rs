@@ -7,7 +7,7 @@ use crate::binary::hash::compute_dataset_hash;
 use crate::config::LoadConfig;
 use crate::determinism::{
     json::{canonicalize_json, write_canonical_json},
-    sort::sort_bins,
+    sort::{reorder_barcodes, sort_bins},
 };
 use crate::error::SpatialIoError;
 use crate::model::metadata::DatasetMetaCore;
@@ -172,7 +172,8 @@ pub(crate) fn load_10x_mtx<P: AsRef<Path>>(
         feature_build.table,
         metadata_core,
         metadata_json,
-    );
+    )
+    .with_observation_barcodes(reorder_barcodes(barcodes, &sort_result.old_to_new))?;
 
     #[cfg(feature = "parquet")]
     let dataset = dataset.with_barcode_mapping(barcode_mapping);
