@@ -11,10 +11,37 @@
 ## Supported Formats
 
 - 10x MTX/TSV + `spatial/` via `Dataset::open_10x`.
-- Visium HD binned outputs (`binned_outputs/bin_*um`) via `Dataset::open_10x`.
+- Visium HD binned outputs (`binned_outputs/square_*um`, including legacy `bin_*um`) via `Dataset::open_10x`.
 - 10x H5 (`feature_slice.h5` and compatible `/matrix/*`) via `Dataset::open_h5`.
 - `.kira-spatial.bin` import/export via `Dataset::from_kira_bin` / `Dataset::export_kira_bin`.
 - Optional HD barcode mapping parquet (`barcode_mappings.parquet`) with `--features parquet`.
+
+## AnnData, SpatialData and R
+
+With the default `hdf5` feature, `write_h5ad` exports the source counts in a
+CSR matrix with observations as rows and features as columns. It retains
+observation barcodes, feature IDs and types, tissue membership, counts and
+the original coordinate system in `obsm["spatial"]` and
+`uns["kira_coordinate_system"]`. Legacy binary datasets without stored
+barcodes must be re-exported from their original 10x input.
+
+```sh
+cargo run --example export_h5ad --features parquet -- /path/to/outs sample.h5ad
+python examples/h5ad_to_spatialdata.py sample.h5ad sample.zarr
+```
+
+The SpatialData example requires `spatialdata` and `anndata`. It writes
+points and a linked counts table in the source coordinate system.
+
+```r
+sce <- zellkonverter::readH5AD("sample.h5ad", X_name = "counts")
+spe <- SpatialExperiment::SpatialExperiment(
+    assays = SummarizedExperiment::assays(sce),
+    rowData = SummarizedExperiment::rowData(sce),
+    colData = SummarizedExperiment::colData(sce),
+    spatialCoords = SingleCellExperiment::reducedDim(sce, "spatial")
+)
+```
 
 ## Determinism Guarantees
 
