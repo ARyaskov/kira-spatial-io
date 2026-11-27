@@ -539,9 +539,11 @@ fn decode_feature_table(data: &[u8], budget: u64) -> Result<FeatureTable, Spatia
         let gene_name = r.read_len_prefixed_string("gene_name")?;
         let feature_type = r.read_len_prefixed_string("feature_type")?;
 
-        if !keys.insert((feature_type.clone(), feature_id.clone())) {
+        let has_id = !feature_id.is_empty();
+        let identity = if has_id { &feature_id } else { &gene_name };
+        if !keys.insert((feature_type.clone(), has_id, identity.clone())) {
             return Err(SpatialIoError::InvalidCsr(format!(
-                "feature table invariant: duplicate feature key {feature_type}:{feature_id}"
+                "feature table invariant: duplicate feature key {feature_type}:{identity}"
             )));
         }
         let key = (gene_name.clone(), feature_type.clone(), feature_id.clone());

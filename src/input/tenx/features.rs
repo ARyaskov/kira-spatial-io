@@ -76,10 +76,16 @@ pub(crate) fn build_feature_table(
     {
         let mut seen = HashSet::with_capacity(indexed.len());
         for (_, raw) in &indexed {
-            if !seen.insert((&raw.feature_type, &raw.feature_id)) {
+            let has_id = !raw.feature_id.is_empty();
+            let identity = if has_id {
+                &raw.feature_id
+            } else {
+                &raw.gene_name
+            };
+            if !seen.insert((&raw.feature_type, has_id, identity)) {
                 return Err(SpatialIoError::DuplicateGene(format!(
-                    "{}:{}",
-                    raw.feature_type, raw.feature_id,
+                    "{}:{identity}",
+                    raw.feature_type,
                 )));
             }
         }
