@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::fs::File;
 use std::path::Path;
 
-use arrow2::array::{Array, BinaryArray, PrimitiveArray, Utf8Array};
+use arrow2::array::{Array, BinaryArray, BooleanArray, PrimitiveArray, Utf8Array};
 use arrow2::datatypes::DataType;
 use arrow2::io::parquet::read::{FileReader, infer_schema, read_metadata};
 
@@ -62,12 +62,22 @@ pub(crate) fn load_barcode_mapping_parquet(
 
         for row_idx in 0..chunk.len() {
             let barcode = read_required_string(chunk.arrays()[selected.barcode].as_ref(), row_idx)?;
-            let cell_id = selected
-                .cell_id
-                .and_then(|i| {
-                    read_optional_u64(chunk.arrays()[i].as_ref(), row_idx, "cell_id").ok()
-                })
-                .flatten();
+            let string_at = |column: Option<usize>| {
+                column
+                    .map(|index| read_optional_string(chunk.arrays()[index].as_ref(), row_idx))
+                    .transpose()
+                    .map(Option::flatten)
+            };
+            let flag_at = |column: Option<usize>, name| {
+                column
+                    .map(|index| read_optional_flag(chunk.arrays()[index].as_ref(), row_idx, name))
+                    .transpose()
+                    .map(Option::flatten)
+            };
+            let (cell_id, cell_label) = match selected.cell_id {
+                Some(i) => read_cell_identifier(chunk.arrays()[i].as_ref(), row_idx)?,
+                None => (None, None),
+            };
             let mut x = selected
                 .x
                 .map(|i| read_optional_f32(chunk.arrays()[i].as_ref(), row_idx, "x"))
@@ -110,6 +120,11 @@ pub(crate) fn load_barcode_mapping_parquet(
             rows.push(BarcodeMappingRow {
                 barcode,
                 cell_id,
+                cell_label,
+                square_008um: string_at(selected.square_008um)?,
+                square_016um: string_at(selected.square_016um)?,
+                in_nucleus: flag_at(selected.in_nucleus, "in_nucleus")?,
+                in_cell: flag_at(selected.in_cell, "in_cell")?,
                 grid_row,
                 grid_col,
                 x,
@@ -130,7 +145,9 @@ pub(crate) fn load_barcode_mapping_parquet(
     let mapping_has_duplicates = rows.windows(2).any(|w| w[0].barcode == w[1].barcode);
     let summary = MappingSummary {
         row_count: rows.len() as u64,
-        has_cell_id: rows.iter().any(|r| r.cell_id.is_some()),
+        has_cell_id: rows
+            .iter()
+            .any(|r| r.cell_id.is_some() || r.cell_label.is_some()),
         has_grid: rows
             .iter()
             .any(|r| r.grid_row.is_some() && r.grid_col.is_some()),
@@ -145,6 +162,10 @@ pub(crate) fn load_barcode_mapping_parquet(
 struct SelectedColumns {
     barcode: usize,
     cell_id: Option<usize>,
+    square_008um: Option<usize>,
+    square_016um: Option<usize>,
+    in_nucleus: Option<usize>,
+    in_cell: Option<usize>,
     grid_row: Option<usize>,
     grid_col: Option<usize>,
     x: Option<usize>,
@@ -160,9 +181,9 @@ fn discover_columns(column_names: &[&str]) -> Result<SelectedColumns, SpatialIoE
     let barcode = find_first(
         &normalized,
         &[
+            "square_002um",
             "barcode",
             "barcodes",
-            "square_002um",
             "square_008um",
             "square_016um",
         ],
@@ -215,6 +236,10 @@ fn discover_columns(column_names: &[&str]) -> Result<SelectedColumns, SpatialIoE
     Ok(SelectedColumns {
         barcode,
         cell_id,
+        square_008um: find_first(&normalized, &["square_008um"]),
+        square_016um: find_first(&normalized, &["square_016um"]),
+        in_nucleus: find_first(&normalized, &["in_nucleus"]),
+        in_cell: find_first(&normalized, &["in_cell"]),
         grid_row,
         grid_col,
         x,
@@ -224,7 +249,7 @@ fn discover_columns(column_names: &[&str]) -> Result<SelectedColumns, SpatialIoE
 
 fn parse_square_barcode_coords(value: &str) -> Option<(u32, u32)> {
     // Example: s_008um_00012_00345-1
-    if !value.starts_with("s_") {
+    if !value.starts_with("s_") && !value.starts_with("S_") {
         return None;
     }
     let mut parts = value.split('_');
@@ -297,6 +322,42 @@ fn read_optional_string(
         "unsupported parquet string column type: {:?}",
         array.data_type()
     )))
+}
+
+fn read_cell_identifier(
+    array: &dyn Array,
+    row: usize,
+) -> Result<(Option<u64>, Option<String>), SpatialIoError> {
+    match array.data_type() {
+        DataType::Utf8 | DataType::LargeUtf8 | DataType::Binary | DataType::LargeBinary => {
+            let label = read_optional_string(array, row)?;
+            let numeric = label
+                .as_deref()
+                .and_then(|label| label.strip_prefix("cellid_").unwrap_or(label).parse().ok());
+            Ok((numeric, label))
+        }
+        _ => Ok((read_optional_u64(array, row, "cell_id")?, None)),
+    }
+}
+
+fn read_optional_flag(
+    array: &dyn Array,
+    row: usize,
+    name: &str,
+) -> Result<Option<bool>, SpatialIoError> {
+    if array.is_null(row) {
+        return Ok(None);
+    }
+    if let Some(flags) = array.as_any().downcast_ref::<BooleanArray>() {
+        return Ok(Some(flags.value(row)));
+    }
+    match read_optional_u64(array, row, name)? {
+        Some(0) => Ok(Some(false)),
+        Some(1) => Ok(Some(true)),
+        _ => Err(SpatialIoError::UnsupportedFormat(format!(
+            "invalid binary flag {name}"
+        ))),
+    }
 }
 
 fn read_optional_u64(
@@ -406,6 +467,11 @@ fn compare_mapping_rows(a: &BarcodeMappingRow, b: &BarcodeMappingRow) -> Orderin
         .then_with(|| cmp_option_ord(&a.grid_row, &b.grid_row))
         .then_with(|| cmp_option_ord(&a.grid_col, &b.grid_col))
         .then_with(|| cmp_option_ord(&a.cell_id, &b.cell_id))
+        .then_with(|| a.cell_label.cmp(&b.cell_label))
+        .then_with(|| a.square_008um.cmp(&b.square_008um))
+        .then_with(|| a.square_016um.cmp(&b.square_016um))
+        .then_with(|| a.in_nucleus.cmp(&b.in_nucleus))
+        .then_with(|| a.in_cell.cmp(&b.in_cell))
         .then_with(|| cmp_option_f32(&a.x, &b.x))
         .then_with(|| cmp_option_f32(&a.y, &b.y))
 }

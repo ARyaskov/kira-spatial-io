@@ -103,6 +103,38 @@ fn open_hd_square_folder_with_official_tissue_positions() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+#[test]
+fn segmented_mapping_preserves_parent_barcodes_and_cell_membership() {
+    let root = temp_dir_path("segmented_mapping");
+    write_bin_dataset(&root, 8).unwrap();
+    let schema = Schema::from(vec![
+        Field::new("Square_002um", DataType::Utf8, false),
+        Field::new("Square_008um", DataType::Utf8, false),
+        Field::new("Square_016um", DataType::Utf8, false),
+        Field::new("Cell_id", DataType::Utf8, false),
+        Field::new("In_nucleus", DataType::Boolean, false),
+        Field::new("In_cell", DataType::Boolean, false),
+    ]);
+    let chunk: Chunk<Box<dyn Array>> = Chunk::new(vec![
+        Box::new(Utf8Array::<i32>::from_slice(["s_002um_00001_00002"])),
+        Box::new(Utf8Array::<i32>::from_slice(["s_008um_00000_00000"])),
+        Box::new(Utf8Array::<i32>::from_slice(["s_016um_00000_00000"])),
+        Box::new(Utf8Array::<i32>::from_slice(["cellid_000199028"])),
+        Box::new(BooleanArray::from_slice([false])),
+        Box::new(BooleanArray::from_slice([true])),
+    ]);
+    write_parquet(&root.join("barcode_mappings.parquet"), schema, chunk).unwrap();
+    let dataset = Dataset::open_10x(&root, LoadConfig::default()).unwrap();
+    let row = &dataset.barcode_mapping().unwrap().rows[0];
+    assert_eq!(row.barcode, "s_002um_00001_00002");
+    assert_eq!(row.square_008um.as_deref(), Some("s_008um_00000_00000"));
+    assert_eq!(row.square_016um.as_deref(), Some("s_016um_00000_00000"));
+    assert_eq!(row.cell_id, Some(199028));
+    assert_eq!(row.cell_label.as_deref(), Some("cellid_000199028"));
+    assert_eq!((row.in_nucleus, row.in_cell), (Some(false), Some(true)));
+    fs::remove_dir_all(&root).unwrap();
+}
+
 fn write_mapping_parquet(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let schema = Schema::from(vec![
         Field::new("barcode", DataType::Utf8, false),
