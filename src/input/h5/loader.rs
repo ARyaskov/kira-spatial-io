@@ -4,9 +4,10 @@ use hdf5::File;
 use serde_json::json;
 
 use crate::api::dataset::Dataset;
+use crate::binary::hash::compute_dataset_hash;
 use crate::config::LoadConfig;
 use crate::determinism::{
-    json::canonicalize_json,
+    json::{canonicalize_json, write_canonical_json},
     sort::{reorder_barcodes, sort_bins},
 };
 use crate::error::SpatialIoError;
@@ -51,7 +52,7 @@ pub fn load_10x_h5<P: AsRef<Path>>(path: P, cfg: LoadConfig) -> Result<Dataset, 
     let n_bins = barcodes.len() as u32;
     let n_genes = feature_build.table.rows.len() as u32;
 
-    let metadata_core = DatasetMetaCore {
+    let mut metadata_core = DatasetMetaCore {
         dataset_name: paths
             .root_dir
             .file_name()
@@ -85,6 +86,16 @@ pub fn load_10x_h5<P: AsRef<Path>>(path: P, cfg: LoadConfig) -> Result<Dataset, 
             "duplicate_policy": "sum-per-bin-gene"
         }
     }));
+
+    let mut canonical_json_bytes = Vec::new();
+    write_canonical_json(&mut canonical_json_bytes, &metadata_json)?;
+    metadata_core.dataset_hash = compute_dataset_hash(
+        &spatial_domain,
+        &csr,
+        &feature_build.table,
+        &metadata_core,
+        &canonical_json_bytes,
+    )?;
 
     Dataset::from_parts(
         spatial_domain,

@@ -37,6 +37,11 @@ fn open_h5_loads_tiny_10x_layout() {
     ds.export_kira_bin(&serialized).unwrap();
     let restored = Dataset::from_kira_bin(&serialized).unwrap();
     assert_eq!(restored.observation_barcodes().unwrap(), ["BC1", "BC2"]);
+    assert_ne!(ds.metadata_core().dataset_hash, [0; 16]);
+    assert_eq!(
+        restored.metadata_core().dataset_hash,
+        ds.metadata_core().dataset_hash
+    );
 
     fs::remove_dir_all(&root).expect("cleanup");
 }
