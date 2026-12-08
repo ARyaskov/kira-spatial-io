@@ -4,13 +4,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use arrow2::array::{Array, BooleanArray, Float32Array, UInt32Array, UInt64Array, Utf8Array};
-use arrow2::chunk::Chunk;
-use arrow2::datatypes::{DataType, Field, Schema};
-use arrow2::io::parquet::write::{
-    CompressionOptions, Encoding, FileWriter, RowGroupIterator, Version, WriteOptions, transverse,
+use std::sync::Arc;
+
+use arrow_array::{
+    ArrayRef, BooleanArray, Float32Array, RecordBatch, StringArray, UInt32Array, UInt64Array,
 };
+use arrow_schema::{DataType, Field, Schema};
 use kira_spatial_io::{Dataset, LoadConfig};
+use parquet::arrow::ArrowWriter;
+use parquet::basic::{Compression, ZstdLevel};
+use parquet::file::properties::WriterProperties;
 
 #[test]
 fn open_10x_hd_attaches_sorted_parquet_mapping_when_present() {
@@ -67,7 +70,7 @@ fn open_hd_square_folder_with_official_tissue_positions() {
     fs::rename(bins.join("bin_8um"), &square).unwrap();
     fs::remove_file(square.join("spatial/tissue_positions.csv")).unwrap();
 
-    let schema = Schema::from(vec![
+    let schema = Schema::new(vec![
         Field::new("barcode", DataType::Utf8, false),
         Field::new("in_tissue", DataType::Boolean, false),
         Field::new("array_row", DataType::UInt32, false),
@@ -75,18 +78,18 @@ fn open_hd_square_folder_with_official_tissue_positions() {
         Field::new("pxl_row_in_fullres", DataType::Float32, false),
         Field::new("pxl_col_in_fullres", DataType::Float32, false),
     ]);
-    let chunk: Chunk<Box<dyn Array>> = Chunk::new(vec![
-        Box::new(Utf8Array::<i32>::from_slice(["BC2", "OUTSIDE", "BC1"])),
-        Box::new(BooleanArray::from_slice([true, false, false])),
-        Box::new(UInt32Array::from_slice([7, 9, 4])),
-        Box::new(UInt32Array::from_slice([8, 9, 5])),
-        Box::new(Float32Array::from_slice([123.5, 100.0, 132.75])),
-        Box::new(Float32Array::from_slice([55.5, 100.0, 67.25])),
-    ]);
+    let columns: Vec<ArrayRef> = vec![
+        Arc::new(StringArray::from(vec!["BC2", "OUTSIDE", "BC1"])),
+        Arc::new(BooleanArray::from(vec![true, false, false])),
+        Arc::new(UInt32Array::from(vec![7, 9, 4])),
+        Arc::new(UInt32Array::from(vec![8, 9, 5])),
+        Arc::new(Float32Array::from(vec![123.5, 100.0, 132.75])),
+        Arc::new(Float32Array::from(vec![55.5, 100.0, 67.25])),
+    ];
     write_parquet(
         &square.join("spatial/tissue_positions.parquet"),
         schema,
-        chunk,
+        columns,
     )
     .unwrap();
 
@@ -107,7 +110,7 @@ fn open_hd_square_folder_with_official_tissue_positions() {
 fn segmented_mapping_preserves_parent_barcodes_and_cell_membership() {
     let root = temp_dir_path("segmented_mapping");
     write_bin_dataset(&root, 8).unwrap();
-    let schema = Schema::from(vec![
+    let schema = Schema::new(vec![
         Field::new("Square_002um", DataType::Utf8, false),
         Field::new("Square_008um", DataType::Utf8, false),
         Field::new("Square_016um", DataType::Utf8, false),
@@ -115,15 +118,15 @@ fn segmented_mapping_preserves_parent_barcodes_and_cell_membership() {
         Field::new("In_nucleus", DataType::Boolean, false),
         Field::new("In_cell", DataType::Boolean, false),
     ]);
-    let chunk: Chunk<Box<dyn Array>> = Chunk::new(vec![
-        Box::new(Utf8Array::<i32>::from_slice(["s_002um_00001_00002"])),
-        Box::new(Utf8Array::<i32>::from_slice(["s_008um_00000_00000"])),
-        Box::new(Utf8Array::<i32>::from_slice(["s_016um_00000_00000"])),
-        Box::new(Utf8Array::<i32>::from_slice(["cellid_000199028"])),
-        Box::new(BooleanArray::from_slice([false])),
-        Box::new(BooleanArray::from_slice([true])),
-    ]);
-    write_parquet(&root.join("barcode_mappings.parquet"), schema, chunk).unwrap();
+    let columns: Vec<ArrayRef> = vec![
+        Arc::new(StringArray::from(vec!["s_002um_00001_00002"])),
+        Arc::new(StringArray::from(vec!["s_008um_00000_00000"])),
+        Arc::new(StringArray::from(vec!["s_016um_00000_00000"])),
+        Arc::new(StringArray::from(vec!["cellid_000199028"])),
+        Arc::new(BooleanArray::from(vec![false])),
+        Arc::new(BooleanArray::from(vec![true])),
+    ];
+    write_parquet(&root.join("barcode_mappings.parquet"), schema, columns).unwrap();
     let dataset = Dataset::open_10x(&root, LoadConfig::default()).unwrap();
     let row = &dataset.barcode_mapping().unwrap().rows[0];
     assert_eq!(row.barcode, "s_002um_00001_00002");
@@ -136,7 +139,7 @@ fn segmented_mapping_preserves_parent_barcodes_and_cell_membership() {
 }
 
 fn write_mapping_parquet(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let schema = Schema::from(vec![
+    let schema = Schema::new(vec![
         Field::new("barcode", DataType::Utf8, false),
         Field::new("cell_id", DataType::UInt64, true),
         Field::new("row", DataType::UInt32, true),
@@ -145,45 +148,31 @@ fn write_mapping_parquet(path: &Path) -> Result<(), Box<dyn std::error::Error>> 
         Field::new("y", DataType::Float32, true),
     ]);
 
-    let chunk = Chunk::new(vec![
-        Box::new(Utf8Array::<i32>::from_slice(["BC2", "BC1", "BC1"])) as Box<dyn Array>,
-        Box::new(UInt64Array::from([Some(200), Some(101), Some(100)])) as Box<dyn Array>,
-        Box::new(UInt32Array::from([Some(9), Some(2), Some(1)])) as Box<dyn Array>,
-        Box::new(UInt32Array::from([Some(3), Some(2), Some(1)])) as Box<dyn Array>,
-        Box::new(Float32Array::from([Some(50.0), Some(20.0), Some(10.0)])) as Box<dyn Array>,
-        Box::new(Float32Array::from([Some(51.0), Some(21.0), Some(11.0)])) as Box<dyn Array>,
-    ]);
+    let columns: Vec<ArrayRef> = vec![
+        Arc::new(StringArray::from(vec!["BC2", "BC1", "BC1"])),
+        Arc::new(UInt64Array::from(vec![Some(200), Some(101), Some(100)])),
+        Arc::new(UInt32Array::from(vec![Some(9), Some(2), Some(1)])),
+        Arc::new(UInt32Array::from(vec![Some(3), Some(2), Some(1)])),
+        Arc::new(Float32Array::from(vec![Some(50.0), Some(20.0), Some(10.0)])),
+        Arc::new(Float32Array::from(vec![Some(51.0), Some(21.0), Some(11.0)])),
+    ];
 
-    write_parquet(path, schema, chunk)
+    write_parquet(path, schema, columns)
 }
 
 fn write_parquet(
     path: &Path,
     schema: Schema,
-    chunk: Chunk<Box<dyn Array>>,
+    columns: Vec<ArrayRef>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let options = WriteOptions {
-        write_statistics: false,
-        version: Version::V2,
-        compression: CompressionOptions::Uncompressed,
-        data_pagesize_limit: None,
-    };
-
-    let encodings = schema
-        .fields
-        .iter()
-        .map(|f| transverse(&f.data_type, |_| Encoding::Plain))
-        .collect::<Vec<_>>();
-
-    let row_groups =
-        RowGroupIterator::try_new(std::iter::once(Ok(chunk)), &schema, options, encodings)?;
-
+    let batch = RecordBatch::try_new(Arc::new(schema), columns)?;
+    let properties = WriterProperties::builder()
+        .set_compression(Compression::ZSTD(ZstdLevel::default()))
+        .build();
     let file = std::fs::File::create(path)?;
-    let mut writer = FileWriter::try_new(file, schema, options)?;
-    for row_group in row_groups {
-        writer.write(row_group?)?;
-    }
-    writer.end(None)?;
+    let mut writer = ArrowWriter::try_new(file, batch.schema(), Some(properties))?;
+    writer.write(&batch)?;
+    writer.close()?;
     Ok(())
 }
 
